@@ -1,0 +1,39 @@
+"""Hyperparameters for a simple NEAT run.
+
+This file provides only module-level variables (no classes) intended for
+simple NEAT experiments. The names follow the original project's
+convention so other modules can import them directly, e.g.:
+
+	from src.config import popSize, maxGen
+
+Edit these values to tune the algorithm.
+"""
+
+# Experiment basics
+task = "slime"
+maxGen = 16                 # number of generations to run
+popSize = 64                # number of individuals in population
+
+# Evaluation
+nReps = 2                # repetitions when evaluating individuals
+
+# Speciation (simple NEAT defaults)
+spec_thresh = 2.0            # compatibility threshold
+spec_dropOffAge = 15        # generations before species considered stagnant
+spec_geneCoef = 1.0         # weight for disjoint/excess genes
+spec_weightCoef = 0.5       # weight for weight differences
+
+# Genetic operators (probabilities)
+prob_addConn = 0.05         # chance to add connection
+prob_addNode = 0.03         # chance to add node
+prob_crossover = 0.75       # chance of crossover when breeding
+prob_mutConn = 0.8          # chance to mutate connection weight
+prob_initEnable = 0.5       # chance initial connection is enabled
+
+# Selection
+select_eliteRatio = 0.1     # fraction of population copied unchanged
+select_tournSize = 3        # tournament size for selection
+
+# Saving / evaluation of best
+save_mod = 10               # generations between saving results to disk
+bestReps = 5                # times to re-evaluate a new 'best' solution
