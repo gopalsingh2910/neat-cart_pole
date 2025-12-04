@@ -1,6 +1,6 @@
 import numpy as np
 import config as p
-from src.Species import Species
+from src.species import Species
 
 class Population:
     def __init__(self):
