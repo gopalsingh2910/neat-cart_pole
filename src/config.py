@@ -27,7 +27,7 @@ spec_weightCoef = 0.5       # weight for weight differences
 prob_addConn = 0.05         # chance to add connection
 prob_addNode = 0.03         # chance to add node
 prob_crossover = 0.75       # chance of crossover when breeding
-prob_mutConn = 0.8          # chance to mutate connection weight
+prob_mutConn = 0.3          # chance to mutate connection weight
 prob_initEnable = 0.5       # chance initial connection is enabled
 
 # Selection
