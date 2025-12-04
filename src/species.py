@@ -91,10 +91,10 @@ class Species:
     def copy(self):
         """Create a shallow copy of this species."""
         new_species = Species(self.repres.copy(), self.id)
+        new_species.members = [g.copy() for g in self.members]
         new_species.gens_since_imp = self.gens_since_imp
         new_species.best_fitness = self.best_fitness
         new_species.nOffspring = self.nOffspring
         new_species.age = self.age
-        new_species.members = [g.copy() for g in self.members]
         return new_species
 
