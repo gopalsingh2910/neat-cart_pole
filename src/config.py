@@ -28,6 +28,9 @@ prob_addConn = 0.05         # chance to add connection
 prob_addNode = 0.03         # chance to add node
 prob_crossover = 0.75       # chance of crossover when breeding
 prob_mutConn = 0.3          # chance to mutate connection weight
+prob_newW = 0.1            # chance to assign a new weight instead of perturbing
+prob_enable = 0.25        # chance to enable a disabled gene
+prob_disable = 0.1         # chance to disable an enabled gene
 prob_initEnable = 0.5       # chance initial connection is enabled
 
 # Selection
