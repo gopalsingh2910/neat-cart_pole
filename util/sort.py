@@ -59,6 +59,64 @@ def toposort(nodes, connections):
 
     # Reorder nodes accordingly
     sorted_indices = [id_to_index[nid] for nid in sorted_nodes]
-    sorted_nodes_array = nodes[:, sorted_indices]
+    sorted_nodes = nodes[:, sorted_indices]
 
-    return sorted_nodes_array
+    return sorted_nodes
+
+def sort_multiObjective(population, objectives):
+    """
+    Docstring for sort_multiObjective
+    
+    :param population: list of genomes
+    :param objectives: list of functions to evaluate each genome
+    """
+
+    def dominates(g1, g2):
+        better_in_all = True
+        better_in_at_least_one = False
+        for obj in objectives:
+            val1 = obj(g1)
+            val2 = obj(g2)
+            if val1 > val2:
+                better_in_all = False
+            elif val1 < val2:
+                better_in_at_least_one = True
+        return better_in_all and better_in_at_least_one
+
+    fronts = []
+    S = {}
+    n = {}
+    rank = {}
+
+    for p in population:
+        S[p] = []
+        n[p] = 0
+        for q in population:
+            if dominates(p, q):
+                S[p].append(q)
+            elif dominates(q, p):
+                n[p] += 1
+        if n[p] == 0:
+            rank[p] = 0
+            if len(fronts) == 0:
+                fronts.append([])
+            fronts[0].append(p)
+
+    i = 0
+    while i < len(fronts):
+        next_front = []
+        for p in fronts[i]:
+            for q in S[p]:
+                n[q] -= 1
+                if n[q] == 0:
+                    rank[q] = i + 1
+                    next_front.append(q)
+        if next_front:
+            fronts.append(next_front)
+        i += 1
+
+    sorted_population = []
+    for front in fronts:
+        sorted_population.extend(front)
+
+    return sorted_population
