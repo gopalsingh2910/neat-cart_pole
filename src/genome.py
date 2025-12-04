@@ -1,16 +1,37 @@
 import numpy as np
 import config as p
-from util.sort import toposort
+from util.toposort import toposort
 
 class Genome:
     def __init__(self, nodes, connections):
-        self.nodes = toposort(np.copy(nodes)) # List of nodes sorted topologically
+        self.nodes = np.copy(nodes) # List of nodes
         self.connections = np.copy(connections) # List of connection genes
         self.nConnections = len(connections[0]) # Number of connections
 
         self.fitness = []
+        self.layers = {}        # node id to layer mapping after expression
         self.fitness_score = 0.0
         self.species = -1
+        pass
+
+    def express(self):
+        """Topologically sort nodes and determine layers of nodes based on connections."""
+        sorted_node_ids, sorted_nodes = toposort(self.nodes, self.connections)
+        if not sorted_node_ids:
+            raise ValueError("Cycle detected in genome; cannot express network.")
+
+        # Determine layers
+        id2idx = {node_id: i for i, node_id in enumerate(sorted_node_ids)}
+        id2layer = {node_id:0 for node_id in sorted_node_ids}
+        for iConn in range(self.nConnections):
+            if self.connections[4, iConn] == 0:
+                continue  # Skip disabled connections
+            in_node = self.connections[1, iConn]
+            out_node = self.connections[2, iConn]
+            id2layer[out_node] = max(id2layer[out_node], id2layer[in_node] + 1)
+        
+        self.nodes = sorted_nodes
+        self.layers = id2layer
         pass
 
     def get_distance(self, other):
@@ -75,19 +96,134 @@ class Genome:
         distance = (p.spec_geneCoef * (disjoint + excess) / N) + (p.spec_weightCoef * weight_diff)
         return distance
     
-    def mutate(self):
+    def mutate(self, innov_tracker):
         """Apply mutation operations to this genome."""
-        pass
+        # mutate connection weights (per-connection rate)
+        nodes = np.copy(self.nodes)
+        connections = np.copy(self.connections)
+        for iConn in range(self.nConnections):
+            if np.random.rand() < p.prob_mutConn:
+                connections[3, iConn] = self.connections[3, iConn] + np.random.normal(0.0, 0.3)
+            elif np.random.rand() < p.prob_newW:
+                connections[3, iConn] = np.random.uniform(-1.0, 1.0)
+            # preserve enabled flag
+            if np.random.rand() < p.prob_enable and self.connections[4, iConn] == 0:
+                connections[4, iConn] = 1
+            elif np.random.rand() < p.prob_disable and self.connections[4, iConn] == 1:
+                connections[4, iConn] = 0
+        
+        # mutate add connection
+        if np.random.rand() < p.prob_addConn:
+            # sources: non-output nodes (type != 1)
+            src_candidates = np.where(self.nodes[1, :] != 1)[0]
+            sources = self.nodes[0, src_candidates]
+            for src in sources:
+                # destinations: hidden or output (type != 0 input)
+                dst_candidates = np.where(self.nodes[1, :] != 0)[0]
+                dst_nodes = self.nodes[0, dst_candidates]
+                dst_nodes = [dst for dst in dst_nodes if dst != src and self.layers[src] < self.layers[dst] and innov_tracker.get((src, dst)) == -1]
+                
+                if dst_nodes:
+                    dst = np.random.choice(dst_nodes)
+                    innov_id = innov_tracker.next()
+                    innov_tracker.update()
+                    innov_tracker.track((src, dst), innov_id)
+                # assemble new connection column (5 x 1)
+                w = float(np.random.uniform(-1.0, 1.0))
+                enabled = 1 if np.random.rand() < p.prob_initEnable else 0
+                new_conn = np.array([[innov_id], [src], [dst_nodes], [w], [enabled]], dtype=connections.dtype)
+                connections = np.hstack((connections, new_conn))
+                self.nConnections += 1
+                added = True
+                break
+        # mutate add node
+        if np.random.rand() < p.prob_addNode and self.nConnections > 0:
+            # pick a random connection to split
+            enabled_conns = np.where(connections[4, :] == 1)[0]
+            if len(enabled_conns) > 0:
+                conn_idx = np.random.choice(enabled_conns)
+                in_node = connections[1, conn_idx]
+                out_node = connections[2, conn_idx]
+                
+                # disable the old connection
+                connections[4, conn_idx] = 0
+                
+                # add new node
+                new_node_id = innov_tracker.next_node_id() + 1
+                new_node_type = 2  # hidden
+                new_node = np.array([[new_node_id], [new_node_type]])
+                nodes = np.hstack((nodes, new_node))
+                
+                # add two new connections
+                innov_id1 = innov_tracker.next()
+                innov_tracker.update()
+                innov_tracker.track((in_node, new_node_id), innov_id1)
+                
+                innov_id2 = innov_tracker.next()
+                innov_tracker.update()
+                innov_tracker.track((new_node_id, out_node), innov_id2)
+                
+                w1 = 1.0
+                w2 = float(connections[3, conn_idx])
+                
+                new_conn1 = np.array([[innov_id1], [in_node], [new_node_id], [w1], [1]], dtype=connections.dtype)
+                new_conn2 = np.array([[innov_id2], [new_node_id], [out_node], [w2], [1]], dtype=connections.dtype)
+                
+                connections = np.hstack((connections, new_conn1, new_conn2))
+                self.nConnections += 2
+        child = Genome(nodes, connections)
+        child.express()
+        return child
 
-    def crossover(self, other):
+    def crossover(self, parent2):
         """Perform crossover between this genome and another."""
-        pass
+        nodes = []
+        connections = []
+
+        # inherit common genes
+        innov_self = self.connections[0, :]
+        innov_other = parent2.connections[0, :]
+        idx_self = {int(innov): i for i, innov in enumerate(innov_self)}
+        idx_other = {int(innov): i for i, innov in enumerate(innov_other)}
+        matching_keys = set(idx_self.keys()) & set(idx_other.keys())
+        for k in matching_keys:
+            i = idx_self[k]
+            j = idx_other[k]
+            if np.random.rand() < 0.5:
+                connections.append(self.connections[:, i])
+            else:
+                connections.append(parent2.connections[:, j])
+        
+        # inherit disjoint/excess genes from the more fit parent
+        fitter = self if self.fitness_score >= parent2.fitness_score else parent2
+        innov_fitter = fitter.connections[0, :]
+        idx_fitter = {int(innov): i for i, innov in enumerate(innov_fitter)}
+        only_fitter = set(idx_fitter.keys()) - matching_keys
+        for k in only_fitter:
+            i = idx_fitter[k]
+            connections.append(fitter.connections[:, i])
+        connections = np.array(connections).T  # shape (5, nConnections)
+        # nodes: union of both parents' nodes
+        node_ids = set(self.nodes[0, :]) | set(parent2.nodes[0, :])
+        for node_id in node_ids:
+            if node_id in self.nodes[0, :]:
+                idx = np.where(self.nodes[0, :] == node_id)[0][0]
+                nodes.append(self.nodes[:, idx])
+            else:
+                idx = np.where(parent2.nodes[0, :] == node_id)[0][0]
+                nodes.append(parent2.nodes[:, idx])
+        nodes = np.array(nodes).T  # shape (2, nNodes)
+        child = Genome(nodes, connections)
+        child.express()
+        return child
 
     def copy(self):
         """Create a deep copy of this genome."""
         new_nodes = np.copy(self.nodes)
         new_connections = np.copy(self.connections)
         new_genome = Genome(new_nodes, new_connections)
-        new_genome.fitness = list(self.fitness)
+        new_genome.fitness = np.copy(self.fitness)
         new_genome.fitness_score = self.fitness_score
+        new_genome.species = self.species
+        new_genome.layers = dict(self.layers)
         return new_genome
