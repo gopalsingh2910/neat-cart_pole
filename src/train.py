@@ -1,15 +1,25 @@
 import src.config as p
-from src.neat import Neat
-from util.evaluate import evaluate
+from src.population import Population
 
-def train():
-    print('training initiated.....')
-    
-    neat = Neat()
-    pop = neat.initialize_population()
-    evaluate(pop)
-    for iGen in p.maxGen:
-        pop.evolve()
-        evaluate(pop)
+class Neat:
+    def __init__(self):
+        self.population = Population()
+        self.population.initialize()
+        self.population.evaluate()
+        pass
+
+    def train(self):
+        print('training initiated.....')
+        for gen in range(p.maxGen):
+            self.population.evolve()
+            self.population.evaluate()
+            print(f'Generation {gen+1}/{p.maxGen} complete.')
+        print('Training complete.')
+        pass
+
+    def test(self):
+        print('testing initiated.....')
+        pass
+
 
 
