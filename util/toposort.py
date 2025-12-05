@@ -18,7 +18,7 @@ def toposort(nodes, connections):
     node_ids = nodes[0, :]
     in_degree = {node_id: 0 for node_id in node_ids}
     graph = {node_id: [] for node_id in node_ids}
-    id_to_index = {node_id: i for i, node_id in enumerate(nodes[0])}
+    id_to_index = {node_id: i for i, node_id in enumerate(nodes[0, :])}
 
     for iConn in range(len(connections[0])):
         if connections[4, iConn] == 0:
