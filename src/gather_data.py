@@ -38,19 +38,32 @@ class GatherData:
         pass
 
     def get_best_genome(self):
-        n_workers = max(1, os.cpu_count()-1)
+        n_workers = max(1, os.cpu_count() - 1)
+
+        # Evaluate multiple times to get mean + variance
         scores = np.zeros((p.bestReps, len(self.best_genomes)))
-        seeds = np.random.randint(0, 10000, size=(p.bestReps, len(self.best_genomes)))
-        for i in range(p.bestReps):
-            with ProcessPoolExecutor(max_workers=n_workers) as executor:
-                futures = [executor.submit(evaluate_genome_mp, seeds[i, :]) for i, genome in enumerate(self.best_genomes)]
+        seeds = np.random.randint(0, 10000, size=(p.bestReps, len(self.best_genomes))).astype(int)
+
+        with ProcessPoolExecutor(max_workers=n_workers) as executor:
+            for i in range(p.bestReps):
+                futures = [
+                    executor.submit(evaluate_genome_mp, genome, int(seeds[i, j]))
+                    for j, genome in enumerate(self.best_genomes)
+                ]
                 scores[i, :] = [f.result() for f in futures]
-        
+
         avg_scores = np.mean(scores, axis=0)
         var_scores = np.var(scores, axis=0)
+
+        # Highest mean score
         best_index = np.argmax(avg_scores)
-        high_score_genomes = self.best_genomes[best_index]
-        high_score_var = var_scores[best_index]
-        low_var_index = np.argmin(high_score_var)
-        low_var_genome = high_score_genomes[low_var_index]
-        return low_var_genome[0]
+
+        # If multiple top performers, select among them ↓
+        best_avg = avg_scores[best_index]
+        candidates = [i for i, s in enumerate(avg_scores) if np.isclose(s, best_avg, atol=1e-5)]
+
+        # Choose lowest variance among candidates
+        candidate_vars = var_scores[candidates]
+        best_var_index = candidates[np.argmin(candidate_vars)]
+
+        return self.best_genomes[best_var_index]
