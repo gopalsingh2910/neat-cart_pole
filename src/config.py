@@ -20,6 +20,7 @@ popSize = 64                # number of individuals in population
 
 # Evaluation
 nReps = 2                # repetitions when evaluating individuals
+nPerform = 4		  # number of individuals to test in parallel
 
 # Speciation (simple NEAT defaults)
 spec_thresh = 2.0            # compatibility threshold
@@ -45,4 +46,4 @@ select_tournSize = 3        # tournament size for selection
 
 # Saving / evaluation of best
 save_mod = 10               # generations between saving results to disk
-bestReps = 5                # times to re-evaluate a new 'best' solution
+bestReps = 25                # times to re-evaluate a new 'best' solution
