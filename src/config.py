@@ -10,11 +10,11 @@ Edit these values to tune the algorithm.
 """
 
 # Input/output configuration(CartPole-v0)
+task = "CartPole-v1"    # name of OpenAI Gym task
 nInp = 4					# number of input sensors
 nOut = 1					# number of output actions
 
 # Experiment basics
-task = "slime"
 maxGen = 16                 # number of generations to run
 popSize = 64                # number of individuals in population
 
@@ -42,8 +42,10 @@ prob_initEnable = 0.5       # chance initial connection is enabled
 
 # Selection
 select_eliteRatio = 0.1     # fraction of population copied unchanged
+select_cullRatio = 0.5      # fraction of population culled each generation
 select_tournSize = 3        # tournament size for selection
 
 # Saving / evaluation of best
 save_mod = 10               # generations between saving results to disk
-bestReps = 25                # times to re-evaluate a new 'best' solution
+bestReps = 5                 # number of best genomes to save
+nBesteval = 5              # evaluations for best genome at end of run
