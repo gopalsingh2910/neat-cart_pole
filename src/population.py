@@ -48,7 +48,9 @@ class Population:
         self.genomes = pop
         print('Population initialized.')
     
-    def evolve(self):
+    def evolve(self, seed=None):
+        if seed is not None:
+            np.random.seed(seed)
         """Evolve the population to the next generation."""
         pop = []
         for s in self.species:
