@@ -1,5 +1,6 @@
 import numpy as np
 import config as p
+from util.eval import get_reward
 from util.toposort import toposort
 
 class Genome:
@@ -10,6 +11,7 @@ class Genome:
 
         self.fitness = []
         self.layers = {}        # node id to layer mapping after expression
+        self.wMatrix = None    # weight matrix after expression
         self.fitness_score = 0.0
         self.species = -1
         pass
@@ -30,8 +32,22 @@ class Genome:
             out_node = self.connections[2, iConn]
             id2layer[out_node] = max(id2layer[out_node], id2layer[in_node] + 1)
         
+        # wMatrix construction
+        nNodes = len(sorted_node_ids)
+        wMatrix = np.zeros((nNodes, nNodes))
+        for iConn in range(self.nConnections):
+            if self.connections[4, iConn] == 0:
+                continue  # Skip disabled connections
+            in_node = self.connections[1, iConn]
+            out_node = self.connections[2, iConn]
+            weight = self.connections[3, iConn]
+            i = id2idx[in_node]
+            j = id2idx[out_node]
+            wMatrix[i, j] = weight
+        
         self.nodes = sorted_nodes
         self.layers = id2layer
+        self.wMatrix = wMatrix
         pass
 
     def get_distance(self, other):
@@ -95,6 +111,15 @@ class Genome:
         weight_diff = weight_diff / matching if matching > 0 else 0.0
         distance = (p.spec_geneCoef * (disjoint + excess) / N) + (p.spec_weightCoef * weight_diff)
         return distance
+    
+    def evaluate_fitness(self):
+        """Calculate the fitness score as the average of recorded fitnesses."""
+        fitness = []
+        for i in p.nReps:
+            reward = get_reward(self.wMatrix)
+            fitness.append(reward)
+        self.fitness_score = p.fitness_weight*np.mean(fitness) + (1-p.fitness_weight)*(1/self.nConnections)**p.connection_size_exp
+        pass
     
     def mutate(self, innov_tracker):
         """Apply mutation operations to this genome."""
@@ -226,4 +251,5 @@ class Genome:
         new_genome.fitness_score = self.fitness_score
         new_genome.species = self.species
         new_genome.layers = dict(self.layers)
+        new_genome.wMatrix = np.copy(self.wMatrix)
         return new_genome
