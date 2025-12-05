@@ -2,13 +2,12 @@ import numpy as np
 import config as p
 import gymnasium as gym
 
-# util/eval.py (top-level)
-import numpy as np
-import gymnasium as gym
-import config as p
+def get_reward(wMatrix, seed=None, view=False):
+    if view:
+        env = gym.make('CartPole-v0', render_mode='human')
+    else:
+        env = gym.make('CartPole-v0')
 
-def get_reward(wMatrix, seed=None):
-    env = gym.make('CartPole-v0')
     if seed is not None:
         obs, _ = env.reset(seed=seed)
     else:
