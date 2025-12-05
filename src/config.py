@@ -15,8 +15,8 @@ nInp = 4					# number of input sensors
 nOut = 1					# number of output actions
 
 # Experiment basics
-maxGen = 16                 # number of generations to run
-popSize = 64                # number of individuals in population
+maxGen = 8                 # number of generations to run
+popSize = 32                # number of individuals in population
 
 # Evaluation
 nReps = 2                # repetitions when evaluating individuals
@@ -46,6 +46,5 @@ select_cullRatio = 0.5      # fraction of population culled each generation
 select_tournSize = 3        # tournament size for selection
 
 # Saving / evaluation of best
-save_mod = 10               # generations between saving results to disk
 bestReps = 5                 # number of best genomes to save
 nBesteval = 5              # evaluations for best genome at end of run

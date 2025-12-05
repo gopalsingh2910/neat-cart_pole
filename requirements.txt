@@ -1,0 +1,3 @@
+numpy>=1.24
+# Gymnasium classic-control extra includes pygame for rendering CartPole
+gymnasium[classic-control]>=0.29
