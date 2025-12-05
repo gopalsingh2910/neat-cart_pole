@@ -1,13 +1,13 @@
-import config as p
 import numpy as np
+import src.config as p
 
 class Species:
-    def __init__(self, repres, species_id=0):
+    def __init__(self, rep, species_id=0):
         self.id = species_id
-        self.repres = repres.copy()      # The genome that defines this species
+        self.rep = rep    # The genome that defines this species
         self.gens_since_imp = 0        # Generations since improvement
-        self.members = [repres]         # List of genomes in this species
-        self.best_fitness = -1.0
+        self.members = [rep]       # List of genomes in this species
+        self.best_fitness = rep.fitness_score
         self.specie_fitness = 0.0
         self.nOffspring = 0
         self.specie_age = 0
@@ -24,7 +24,7 @@ class Species:
         self.members.append(genome)
         pass
 
-    def update_represen(self):
+    def update_rep(self):
         """Pick a new representative for the next generation."""
         # Usually the new champion, or the one closest to the center.
         if not self.members:
@@ -34,11 +34,11 @@ class Species:
         self.members.sort(key=lambda g: g.fitness_score, reverse=True)
         
         # The best member becomes the new representative
-        self.repres = self.members[0]
+        self.rep = self.members[0]
         
         # Update stagnation counters
-        if self.repres.fitness_score > self.best_fitness:
-            self.best_fitness = self.repres.fitness
+        if self.rep.fitness_score > self.best_fitness:
+            self.best_fitness = self.rep.fitness_score
             self.gens_since_imp = 0
         else:
             self.gens_since_imp += 1
@@ -47,15 +47,15 @@ class Species:
             self.specie_fitness = 0.0  # Penalize stagnant species
         pass
 
-    def produce_offspring(self):
+    def produce_offspring(self, innovation_tracker=None):
         """Generate offspring from this species."""
         self.kill_weak()
         offsprings = []
         if not self.members:
             return offsprings
+        
         nElite = max(1, int(len(self.members) * p.select_eliteRatio))
         offsprings = [self.members[i].copy() for i in range(nElite)]  # Elitism
-
         for _ in range(self.nOffspring):
             child = None
             if np.random.random() < p.prob_crossover and len(self.members) >= 2:
@@ -66,8 +66,7 @@ class Species:
             else:
                 # Mutation
                 parent = self.tournament_select()
-                child = parent.mutate()
-            
+                child = parent.mutate(innovation_tracker)
             offsprings.append(child)
         return offsprings
     
