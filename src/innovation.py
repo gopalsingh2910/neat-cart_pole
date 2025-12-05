@@ -20,10 +20,6 @@ class InnovationTracker:
         self.innovation_number += 1
         pass
 
-    def get_history(self):
-        """Return the current innovation history."""
-        return self.innovations.values()
-
     def get(self, key):
         """Get or assign an innovation number for a given structural change."""
         if key not in self.innovations:
