@@ -1,12 +1,12 @@
 import numpy as np
-import config as p
+import src.config as p
 import gymnasium as gym
 
 def get_reward(wMatrix, seed=None, view=False):
     if view:
-        env = gym.make('CartPole-v0', render_mode='human')
+        env = gym.make(p.task, render_mode='human')
     else:
-        env = gym.make('CartPole-v0')
+        env = gym.make(p.task)
 
     if seed is not None:
         obs, _ = env.reset(seed=seed)
@@ -25,11 +25,12 @@ def get_reward(wMatrix, seed=None, view=False):
 def feed_forward(wMatrix, state):
     """Feed inputs through the neural network to get an action."""
     nNode = wMatrix.shape[0]
-    inputs = np.r_([state, 1.0, np.zeros(nNode - p.nInp - 1)])
+    # np.r_ is index-like syntax, not a callable: use np.r_[a, b, c]
+    inputs = np.r_[state, 1.0, np.zeros(nNode - p.nInp - 1)]
     for i in range(p.nInp + 1, nNode):
         inputs[i] = np.tanh(np.dot(wMatrix[:, i], inputs))
     output_values = inputs[-p.nOut:]
-    action = int(output_values[0] > 0)  # Binary action for CartPole
+    action = int(output_values[0] > 0)
     return action
 
 
