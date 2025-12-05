@@ -1,5 +1,5 @@
 import numpy as np
-import config as p
+import src.config as p
 from src.species import Species
 from src.genome import Genome
 from src.innovation import InnovationTracker
@@ -38,7 +38,7 @@ class Population:
                                         prob_initEnable, p.prob_initEnable])  # enabled
             genome.express()
             pop.append(genome)
-        
+
         # update innovation tracker
         self.innov_tracker.innovation_number = nConn
         self.innov_tracker.node_id = nNodes
@@ -53,50 +53,56 @@ class Population:
             np.random.seed(seed)
         """Evolve the population to the next generation."""
         pop = []
-        for s in self.species:
-            children = s.produce_offspring()
+        for specie in self.species:
+            children = specie.produce_offspring(self.innov_tracker)
             for genome in children:
                 pop.append(genome)
         self.genomes = pop
-        # Speciate the new population
-        self.speciate()
 
     def speciate(self):
         """Group genomes into species."""
-        # Clear old members
-        for s in self.species:
-            s.reset()
+        
+        # Remove old members
+        for specie in self.species:
+            specie.reset()
 
-        # Assign each genome to a species
+        # Assign each genome to species
         species = [s for s in self.species]
-        for g in self.genomes:
+        for genome in self.genomes:
             found = False
-            for s in species:
-                if s.distance(g) < p.spec_thresh:
-                    g.species = s.id
-                    s.add_member(g)
+            for specie in species:
+                if genome.get_distance(specie.rep) < p.spec_thresh:
+                    genome.species = specie.id
+                    specie.add_member(genome)
+                    specie.best_fitness = max(specie.best_fitness, genome.fitness_score)
                     found = True
                     break
             
             if not found:
                 # Create new species
                 new_id = len(species) + 1
-                new_species = Species(g, new_id)
-                g.species = new_id
+                new_species = Species(genome, new_id)
+                genome.species = new_id
                 species.append(new_species)
                 
         # Remove empty species and update representatives
-        species = [s for s in species if s.members]
+        species = [s for s in species if len(s.members) > 0]
 
         # compute specie_fitness and update representatives
-        for s in species:
-            total_fitness = np.sum([g.fitness_score/len(s.members) for g in s.members])
-            s.specie_fitness = total_fitness / len(s.members)
-        
-        for s in self.species:
-            s.update_rep()
-        
-        species = [s for s in species if s.fitness_score > 0]
+        for specie in species:
+            total_fitness = np.sum([g.fitness_score/len(specie.members) for g in specie.members])
+            specie.specie_fitness = total_fitness / len(specie.members)
+        for specie in self.species:
+            specie.update_rep()
+        species = [s for s in species if s.specie_fitness > 0]
+
+        # Assign number of offspring based on specie_fitness
+        total_fitness = np.sum([s.specie_fitness for s in species])
+        for specie in species:
+            if total_fitness > 0:
+                specie.nOffspring = int(np.round((specie.specie_fitness / total_fitness) * p.popSize))
+            else:
+                specie.nOffspring = 0
         self.species = species        
         pass
 
