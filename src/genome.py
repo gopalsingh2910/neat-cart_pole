@@ -1,12 +1,12 @@
 import numpy as np
-import config as p
+import src.config as p
 from util.toposort import toposort
 
 class Genome:
     def __init__(self, nodes, connections, seed=None):
-        self.nodes = np.copy(nodes) # List of nodes
-        self.connections = np.copy(connections) # List of connection genes
-        self.nConnections = len(connections[0]) # Number of connections
+        # Ensure numpy arrays to support slice indexing like [:, i]
+        self.nodes = np.copy(nodes)
+        self.connections = np.copy(connections)
 
         self.layers = {}        # node id to layer mapping after expression
         self.wMatrix = None    # weight matrix after expression
@@ -16,24 +16,28 @@ class Genome:
 
     def express(self):
         """Topologically sort nodes and determine layers of nodes based on connections."""
-        sorted_node_ids, sorted_nodes = toposort(self.nodes, self.connections)
+
+        prev_nodes = self.nodes
+        prev_connections = self.connections
+        
+        sorted_node_idx, sorted_node_ids = toposort(self.nodes, self.connections)
         if not sorted_node_ids:
             raise ValueError("Cycle detected in genome; cannot express network.")
 
         # Determine layers
         id2idx = {node_id: i for i, node_id in enumerate(sorted_node_ids)}
         id2layer = {node_id:0 for node_id in sorted_node_ids}
-        for iConn in range(self.nConnections):
-            if self.connections[4, iConn] == 0:
+        for iConn in range(prev_connections.shape[1]):
+            if prev_connections[4, iConn] == 0:
                 continue  # Skip disabled connections
-            in_node = self.connections[1, iConn]
-            out_node = self.connections[2, iConn]
+            in_node = prev_connections[1, iConn]
+            out_node = prev_connections[2, iConn]
             id2layer[out_node] = max(id2layer[out_node], id2layer[in_node] + 1)
         
         # wMatrix construction
         nNodes = len(sorted_node_ids)
         wMatrix = np.zeros((nNodes, nNodes))
-        for iConn in range(self.nConnections):
+        for iConn in range(prev_connections.shape[1]):
             if self.connections[4, iConn] == 0:
                 continue  # Skip disabled connections
             in_node = self.connections[1, iConn]
@@ -43,9 +47,9 @@ class Genome:
             j = id2idx[out_node]
             wMatrix[i, j] = weight
         
-        self.nodes = sorted_nodes
+        self.nodes = np.array([sorted_node_ids[:], prev_nodes[1, sorted_node_idx]])
         self.layers = id2layer
-        self.wMatrix = wMatrix
+        self.wMatrix = np.array(wMatrix)
         pass
 
     def get_distance(self, other):
@@ -53,17 +57,17 @@ class Genome:
 
         # Assume connections rows: [innovation number, in_node, out_node, weight, enabled]
         # Safety for empty connection arrays
-        if self.nConnections == 0 and other.nConnections == 0:
+        if self.connections.shape[1] == 0 and other.connections.shape[1] == 0:
             return 0.0
-        elif self.nConnections == 0:
+        elif self.connections.shape[1] == 0:
             # No matching genes; weight difference term should be 0
-            excess = other.nConnections
-            N = max(1, other.nConnections)
+            excess = other.connections.shape[1]
+            N = max(1, other.connections.shape[1])
             return (p.spec_geneCoef * excess) / N
-        elif other.nConnections == 0:
+        elif other.connections.shape[1] == 0:
             # No matching genes; weight difference term should be 0
-            excess = self.nConnections
-            N = max(1, self.nConnections)
+            excess = self.connections.shape[1]
+            N = max(1, self.connections.shape[1])
             return (p.spec_geneCoef * excess) / N
         
         # both genomes have connections
@@ -76,7 +80,7 @@ class Genome:
         max_innov_self = max(idx_self.keys()) if idx_self else -1
         max_innov_other = max(idx_other.keys()) if idx_other else -1
 
-        N = max(self.nConnections, other.nConnections)
+        N = max(self.connections.shape[1], other.connections.shape[1])
         if N < 20:
             N = 1  # Normalize for small genomes
 
@@ -112,10 +116,11 @@ class Genome:
     
     def mutate(self, innov_tracker):
         """Apply mutation operations to this genome."""
+        
         # mutate connection weights (per-connection rate)
         nodes = np.copy(self.nodes)
         connections = np.copy(self.connections)
-        for iConn in range(self.nConnections):
+        for iConn in range(connections.shape[1]):
             if np.random.rand() < p.prob_mutConn:
                 connections[3, iConn] = self.connections[3, iConn] + np.random.normal(0.0, 0.3)
             elif np.random.rand() < p.prob_newW:
@@ -137,21 +142,23 @@ class Genome:
                 dst_nodes = self.nodes[0, dst_candidates]
                 dst_nodes = [dst for dst in dst_nodes if dst != src and self.layers[src] < self.layers[dst] and innov_tracker.get((src, dst)) == -1]
                 
-                if dst_nodes:
-                    dst = np.random.choice(dst_nodes)
-                    innov_id = innov_tracker.next()
-                    innov_tracker.update()
-                    innov_tracker.track((src, dst), innov_id)
+                if len(dst_nodes) == 0:
+                    continue  # no valid destinations for this source
+                
                 # assemble new connection column (5 x 1)
-                w = float(np.random.uniform(-1.0, 1.0))
+                dst = np.random.choice(dst_nodes)
+                innov_id = innov_tracker.next()
+                innov_tracker.update()
+                innov_tracker.track((src, dst), innov_id)
+                weight = float(np.random.uniform(-1.0, 1.0))
                 enabled = 1 if np.random.rand() < p.prob_initEnable else 0
-                new_conn = np.array([[innov_id], [src], [dst_nodes], [w], [enabled]], dtype=connections.dtype)
+                new_conn = np.array([[innov_id], [src], [dst], [weight], [enabled]], dtype=connections.dtype)
                 connections = np.hstack((connections, new_conn))
-                self.nConnections += 1
                 added = True
                 break
+        
         # mutate add node
-        if np.random.rand() < p.prob_addNode and self.nConnections > 0:
+        if np.random.rand() < p.prob_addNode and self.connections.shape[1] > 0:
             # pick a random connection to split
             enabled_conns = np.where(connections[4, :] == 1)[0]
             if len(enabled_conns) > 0:
@@ -184,19 +191,24 @@ class Genome:
                 new_conn2 = np.array([[innov_id2], [new_node_id], [out_node], [w2], [1]], dtype=connections.dtype)
                 
                 connections = np.hstack((connections, new_conn1, new_conn2))
-                self.nConnections += 2
         child = Genome(nodes, connections)
         child.express()
         return child
 
     def crossover(self, parent2):
         """Perform crossover between this genome and another."""
+        # Ensure ndarray inputs
+        self_nodes = np.asarray(self.nodes)
+        self_conns = np.asarray(self.connections)
+        p2_nodes = np.asarray(parent2.nodes)
+        p2_conns = np.asarray(parent2.connections)
+
         nodes = []
         connections = []
 
         # inherit common genes
-        innov_self = self.connections[0, :]
-        innov_other = parent2.connections[0, :]
+        innov_self = self_conns[0, :]
+        innov_other = p2_conns[0, :]
         idx_self = {int(innov): i for i, innov in enumerate(innov_self)}
         idx_other = {int(innov): i for i, innov in enumerate(innov_other)}
         matching_keys = set(idx_self.keys()) & set(idx_other.keys())
@@ -204,29 +216,40 @@ class Genome:
             i = idx_self[k]
             j = idx_other[k]
             if np.random.rand() < 0.5:
-                connections.append(self.connections[:, i])
+                connections.append(self_conns[:, i])
             else:
-                connections.append(parent2.connections[:, j])
+                connections.append(p2_conns[:, j])
         
         # inherit disjoint/excess genes from the more fit parent
         fitter = self if self.fitness_score >= parent2.fitness_score else parent2
-        innov_fitter = fitter.connections[0, :]
+        innov_fitter = (self_conns if fitter is self else p2_conns)[0, :]
         idx_fitter = {int(innov): i for i, innov in enumerate(innov_fitter)}
-        only_fitter = set(idx_fitter.keys()) - matching_keys
+        only_fitter = set(idx_fitter.keys())-matching_keys
         for k in only_fitter:
             i = idx_fitter[k]
-            connections.append(fitter.connections[:, i])
-        connections = np.array(connections).T  # shape (5, nConnections)
-        # nodes: union of both parents' nodes
-        node_ids = set(self.nodes[0, :]) | set(parent2.nodes[0, :])
-        for node_id in node_ids:
-            if node_id in self.nodes[0, :]:
-                idx = np.where(self.nodes[0, :] == node_id)[0][0]
-                nodes.append(self.nodes[:, idx])
+            if fitter is self:
+                connections.append(self_conns[:, i])
             else:
-                idx = np.where(parent2.nodes[0, :] == node_id)[0][0]
-                nodes.append(parent2.nodes[:, idx])
-        nodes = np.array(nodes).T  # shape (2, nNodes)
+                connections.append(p2_conns[:, i])
+        # Ensure 2D connections array even if no genes were collected
+        if len(connections) == 0:
+            connections = np.empty((5, 0), dtype=self_conns.dtype)
+        else:
+            connections = np.array(connections, dtype=self_conns.dtype).T  # shape (5, connections.shape[1])
+        # nodes: union of both parents' nodes
+        node_ids = set(self_nodes[0, :].tolist()) | set(p2_nodes[0, :].tolist())
+        for node_id in node_ids:
+            if node_id in set(self_nodes[0, :].tolist()):
+                idx = np.where(self_nodes[0, :] == node_id)[0][0]
+                nodes.append(self_nodes[:, idx])
+            else:
+                idx = np.where(p2_nodes[0, :] == node_id)[0][0]
+                nodes.append(p2_nodes[:, idx])
+        # Ensure a 2D nodes array
+        if len(nodes) == 0:
+            nodes = np.empty((2, 0), dtype=self_nodes.dtype)
+        else:
+            nodes = np.array(nodes, dtype=self_nodes.dtype).T  # shape (2, nNodes)
         child = Genome(nodes, connections)
         child.express()
         return child
