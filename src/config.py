@@ -9,6 +9,10 @@ convention so other modules can import them directly, e.g.:
 Edit these values to tune the algorithm.
 """
 
+# Input/output configuration(CartPole-v0)
+nInp = 4					# number of input sensors
+nOut = 1					# number of output actions
+
 # Experiment basics
 task = "slime"
 maxGen = 16                 # number of generations to run
@@ -22,6 +26,8 @@ spec_thresh = 2.0            # compatibility threshold
 spec_dropOffAge = 15        # generations before species considered stagnant
 spec_geneCoef = 1.0         # weight for disjoint/excess genes
 spec_weightCoef = 0.5       # weight for weight differences
+fitness_weight = 0.9
+connection_size_exp = 0.4  # exponent for connection size in fitness sharing
 
 # Genetic operators (probabilities)
 prob_addConn = 0.05         # chance to add connection
