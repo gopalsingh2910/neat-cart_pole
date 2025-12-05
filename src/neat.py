@@ -1,28 +1,42 @@
 import os
-from concurrent.futures import ProcessPoolExecutor
+import numpy as np
 import src.config as p
+from util.eval import get_reward
+from src.gather_data import GatherData
 from src.population import Population
+from concurrent.futures import ProcessPoolExecutor
 
 # Top-level helper for multiprocessing (must be importable/pickleable)
-def evaluate_genome_mp(genome):
+def evaluate_genome_mp(genome, seed=None):
     """
-    This function will run in worker process.
-    It calls the genome's instance method and returns the numeric fitness.
+    Worker-safe evaluation using deterministic seeding derived from config.
+    Returns mean reward over p.nReps; caller can combine with simplicity term.
     """
-    # You may have evaluate_fitness set fields inside Genome or return a value.
-    # Normalize by returning a numeric fitness value.
-    result = genome.evaluate_fitness()
-    return result
+    # Deterministic seed for this (gen, idx) task
+    if seed is None:
+        np.random.seed(seed)
 
+    total = 0.0
+    count = 0
+    reps = getattr(p, 'nReps', 1)
+    for r in range(reps):
+        seed = seed + r if seed is not None else None
+        reward = get_reward(genome.wMatrix, seed)
+        total += float(reward)
+        count += 1
+    if count == 0:
+        return float('-inf')
+    return total / count
 
 class Neat:
     def __init__(self):
         self.population = Population()
+        self.data_gatherer = GatherData()
         print("Initializing population...")
         self.population.initialize()
         print("Initial population ready.")
 
-    def train(self):
+    def train(self, seed=None):
         # Use one fewer than CPU cores by default (but at least 1)
         n_workers = max(1, os.cpu_count()-1)
         print(f"Training with up to {n_workers} worker processes.")
@@ -31,21 +45,46 @@ class Neat:
             print(f"\n=== Generation {gen}/{p.maxGen} ===")
 
             # Evolve to create the next generation
-            self.population.evolve()
+            self.population.evolve(seed=seed)
             genomes = self.population.genomes  # list of Genome objects
 
-            # Evaluate genomes in parallel
+            # Evaluate genomes in parallel with deterministic seeds
             with ProcessPoolExecutor(max_workers=n_workers) as executor:
-                results = list(executor.map(evaluate_genome_mp, genomes))
+                futures = [executor.submit(evaluate_genome_mp, seed) for i, genome in enumerate(genomes)]
+                results = [f.result() for f in futures]
 
             # Assign results back to the original genomes in the parent process
             for genome, fitness in zip(genomes, results):
-                genome.fitness_score = float(fitness)
-            print(f"Generation {gen} evaluation complete.")
+                conn_sz = np.sum(genome.connections[4, :] == 1)
+                simplicity_bonus = conn_sz ** p.connection_size_exp
+                genome.fitness_score = p.fitness_weight*float(fitness) + (1-p.fitness_weight)*simplicity_bonus
+            self.data_gatherer.record_generation(self.population, gen)
+            print(f"Generation {gen} evaluation completed.")
         print("Training finished.")
+        return 0
 
     def test(self):
+        print('Searching for best genome to test.....')
+        best_genome = self.data_gatherer.get_best_genome()
         print("Testing initiated.....")
         
-        
+        # test the best genome multiple times to get reliable performance estimate
+        n_workers = max(1, os.cpu_count()-1)
+        scores = np.zeros((p.nBesteval,))
+        seeds = np.random.randint(0, 10000, size=(p.nBesteval
+,))
+        with ProcessPoolExecutor(max_workers=n_workers) as executor:
+            futures = [executor.submit(evaluate_genome_mp, best_genome, seeds[i]) for i in range(p.nBesteval)]
+            scores = [f.result() for f in futures]
+        avg_score = np.mean(scores)
+        var_score = np.var(scores)
+        print('Testing completed.')
+        print(f"Best genome average score over {p.nBesteval} evaluations: {avg_score:.4f} (var: {var_score:.4f})")
+        return best_genome, avg_score, var_score
+    
+    def run(self, genome):
+        """Run a single genome in the environment for demonstration."""
+        print("Running genome...")
+        reward = get_reward(genome.wMatrix, view=True)
+        print(f"Run completed with reward: {reward}")
         pass
