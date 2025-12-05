@@ -1,15 +1,13 @@
 import numpy as np
 import config as p
-from util.eval import get_reward
 from util.toposort import toposort
 
 class Genome:
-    def __init__(self, nodes, connections):
+    def __init__(self, nodes, connections, seed=None):
         self.nodes = np.copy(nodes) # List of nodes
         self.connections = np.copy(connections) # List of connection genes
         self.nConnections = len(connections[0]) # Number of connections
 
-        self.fitness = []
         self.layers = {}        # node id to layer mapping after expression
         self.wMatrix = None    # weight matrix after expression
         self.fitness_score = 0.0
@@ -111,15 +109,6 @@ class Genome:
         weight_diff = weight_diff / matching if matching > 0 else 0.0
         distance = (p.spec_geneCoef * (disjoint + excess) / N) + (p.spec_weightCoef * weight_diff)
         return distance
-    
-    def evaluate_fitness(self):
-        """Calculate the fitness score as the average of recorded fitnesses."""
-        fitness = []
-        for i in p.nReps:
-            reward = get_reward(self.wMatrix)
-            fitness.append(reward)
-        self.fitness_score = p.fitness_weight*np.mean(fitness) + (1-p.fitness_weight)*(1/self.nConnections)**p.connection_size_exp
-        pass
     
     def mutate(self, innov_tracker):
         """Apply mutation operations to this genome."""
@@ -247,7 +236,6 @@ class Genome:
         new_nodes = np.copy(self.nodes)
         new_connections = np.copy(self.connections)
         new_genome = Genome(new_nodes, new_connections)
-        new_genome.fitness = np.copy(self.fitness)
         new_genome.fitness_score = self.fitness_score
         new_genome.species = self.species
         new_genome.layers = dict(self.layers)
