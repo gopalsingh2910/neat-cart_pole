@@ -16,7 +16,6 @@ class Population:
         print('Initializing population...')
         nConn = p.nOut*(p.nInp + 1)
         nNodes = p.nInp + p.nOut + 1
-
         node_gene = np.empty((2, nNodes))               # 2 rows: id, type
         node_gene[0, :] = np.arange(0, nNodes, 1)       # input nodes
         node_gene[1, :p.nInp] = 0                       # input
@@ -31,11 +30,10 @@ class Population:
         connection_gene[2, :] = to_nodes
 
         pop = []
-        for iPop in range(p.popSize):
+        for _ in range(p.popSize):
             genome = Genome(node_gene, connection_gene)
             genome.connections[3, :] = np.random.uniform(-1, 1, nConn)  # weights
-            genome.connections[4, :] = np.random.choice([0, 1], nConn, p=[1 - p.\
-                                        prob_initEnable, p.prob_initEnable])  # enabled
+            genome.connections[4, :] = int(np.random.uniform(-1, 1) < p.prob_initEnable) # enabled
             genome.express()
             pop.append(genome)
 
@@ -53,15 +51,20 @@ class Population:
             np.random.seed(seed)
         """Evolve the population to the next generation."""
         pop = []
+        total_pop = 0
         for specie in self.species:
             children = specie.produce_offspring(self.innov_tracker)
+            if len(children) != specie.nOffspring:
+                print(f'#### Species {specie.id} offspring count mismatch: '
+                      f'{len(children)} vs {specie.nOffspring} ####')
+            total_pop += len(children)
             for genome in children:
                 pop.append(genome)
         self.genomes = pop
+        pass
 
     def speciate(self):
         """Group genomes into species."""
-        
         # Remove old members
         for specie in self.species:
             specie.reset()
@@ -81,29 +84,51 @@ class Population:
             if not found:
                 # Create new species
                 new_id = len(species) + 1
-                new_species = Species(genome, new_id)
+                new_specie = Species(genome, new_id)
                 genome.species = new_id
-                species.append(new_species)
+                species.append(new_specie)
                 
         # Remove empty species and update representatives
         species = [s for s in species if len(s.members) > 0]
 
-        # compute specie_fitness and update representatives
+        # compute specie_fitness (mean over members) and update representatives
         for specie in species:
-            total_fitness = np.sum([g.fitness_score/len(specie.members) for g in specie.members])
-            specie.specie_fitness = total_fitness / len(specie.members)
-        for specie in self.species:
-            specie.update_rep()
-        species = [s for s in species if s.specie_fitness > 0]
-
-        # Assign number of offspring based on specie_fitness
-        total_fitness = np.sum([s.specie_fitness for s in species])
-        for specie in species:
-            if total_fitness > 0:
-                specie.nOffspring = int(np.round((specie.specie_fitness / total_fitness) * p.popSize))
+            if len(specie.members) > 0:
+                specie.specie_fitness = np.mean([g.fitness_score for g in specie.members])/len(specie.members)
             else:
-                specie.nOffspring = 0
-        self.species = species        
+                specie.specie_fitness = 0.0
+        # update representatives on the current species
+        for specie in species:
+            specie.update_rep()
+
+        # Assign number of offspring based on specie_fitness and correct to match popSize
+        total_fitness = float(np.sum([s.specie_fitness for s in species]))
+        # Proportional shares (even if total_fitness is zero)
+        if total_fitness > 0.0:
+            shares = [(i, (species[i].specie_fitness / total_fitness) * p.popSize) for i in range(len(species))]
+        else:
+            equal = (p.popSize / max(1, len(species)))
+            shares = [(i, equal) for i in range(len(species))]
+
+        # Initial integer allocation
+        for i, share in shares:
+            species[i].nOffspring = int(np.floor(share))
+
+        # Adjust to match exact popSize using fractional parts
+        total_pop = int(np.sum([s.nOffspring for s in species]))
+        remainder = p.popSize - total_pop
+        if remainder > 0:
+            frac_sorted = sorted(shares, key=lambda x: (x[1] - np.floor(x[1])), reverse=True)
+            indices = [int(fs[0]) for fs in frac_sorted[:remainder]]
+            for k in indices:
+                species[k].nOffspring += 1
+        total_pop = int(np.sum([s.nOffspring for s in species]))
+        if total_pop != p.popSize:
+            delta = p.popSize - total_pop
+            species[0].nOffspring = max(1, species[0].nOffspring + delta)
+        # Remove species with zero offspring
+        species = [s for s in species if s.nOffspring > 0]
+        self.species = species
         pass
 
     def copy(self):

@@ -18,12 +18,12 @@ def evaluate_genome_mp(genome, seed=None):
     reps = getattr(p, 'nReps', 1)
     for r in range(reps):
         seed = seed + r if seed is not None else None
-        reward = get_reward(genome.wMatrix, seed)
+        reward = get_reward(genome.get_wMatrix(), seed)
         total += float(reward)
         count += 1
     if count == 0:
         return float('-inf')
-    return total / count
+    return total/count
 
 class GatherData:
     def __init__(self):
@@ -38,16 +38,15 @@ class GatherData:
         pass
 
     def get_best_genome(self):
-        n_workers = max(1, os.cpu_count() - 1)
-
         # Evaluate multiple times to get mean + variance
-        scores = np.zeros((p.bestReps, len(self.best_genomes)))
-        seeds = np.random.randint(0, 10000, size=(p.bestReps, len(self.best_genomes))).astype(int)
-
+        n_workers = max(1, os.cpu_count() - 1)
+        scores = np.zeros((p.bestReps + 1, len(self.best_genomes)))
+        scores[0, :] = [genome.fitness_score for genome in self.best_genomes]
+        
         with ProcessPoolExecutor(max_workers=n_workers) as executor:
             for i in range(p.bestReps):
                 futures = [
-                    executor.submit(evaluate_genome_mp, genome, int(seeds[i, j]))
+                    executor.submit(evaluate_genome_mp, genome, seed=i*j)
                     for j, genome in enumerate(self.best_genomes)
                 ]
                 scores[i, :] = [f.result() for f in futures]

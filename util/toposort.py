@@ -55,9 +55,10 @@ def toposort(nodes, connections):
                 queue.append(neigh)
 
     if len(sorted_nodes) != len(node_ids):
-        return []  # Cycle detected; topological sort not possible
+        # Cycle detected; topological sort not possible
+        # Return empty indices and nodes to keep a consistent return shape.
+        return [], []
 
     # Reorder nodes accordingly
     sorted_indices = [id_to_index[nid] for nid in sorted_nodes] if sorted_nodes else []
-
     return sorted_indices, sorted_nodes

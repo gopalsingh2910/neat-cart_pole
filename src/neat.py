@@ -13,15 +13,14 @@ def evaluate_genome_mp(genome, seed=None):
     Returns mean reward over p.nReps; caller can combine with simplicity term.
     """
     # Deterministic seed for this (gen, idx) task
-    if seed is None:
+    if seed is not None:
         np.random.seed(seed)
 
     total = 0.0
     count = 0
     reps = getattr(p, 'nReps', 1)
     for r in range(reps):
-        seed = seed + r if seed is not None else None
-        reward = get_reward(genome.wMatrix, seed)
+        reward = get_reward(genome.get_wMatrix(), seed)
         total += float(reward)
         count += 1
     if count == 0:
@@ -51,24 +50,35 @@ class Neat:
             with ProcessPoolExecutor(max_workers=n_workers) as executor:
                 futures = [executor.submit(evaluate_genome_mp, genome, seed) for genome in genomes]
                 results = [f.result() for f in futures]
+            
+            # make the rewards absolute (non-negative)
+            if min(results) <= 0:
+                min_reward = abs(min(results))
+                max_reward = max([abs(r) for r in results])
+                results = np.array([r + min_reward + max_reward + 0.01 for r in results]) # small offset to avoid zero fitness
 
             # Assign results back to the original genomes in the parent process
             for genome, fitness in zip(genomes, results):
-                conn_sz = np.sum(genome.connections[4, :] == 1)
-                simplicity_bonus = conn_sz ** p.connection_size_exp
-                genome.fitness_score = p.fitness_weight*float(fitness) + (1-p.fitness_weight)*simplicity_bonus
-            print(" -> Evaluation completed.")
+                genome.fitness_score = fitness
+            print(f' -> Evaluated {len(self.population.genomes)} genomes.')
             
             # Record data for this generation
+            print(f' -> Recording best genomes.....')
             self.data_gatherer.record_generation(self.population)
+            print(f' -> {p.bestReps} genomes recorded.')
 
             # Speciate the new population
+            print(" -> Speciating population.....")
             self.population.speciate()
+            print(f' -> {len(self.population.species)} species found.')
 
             # Evolve to create the next generation
-            self.population.evolve(seed=seed)
+            print(" -> Evolving population.....")
+            self.population.evolve()
+            print(f" -> {len(self.population.genomes)} new offsprings produced.")
 
-            print(f"Generation {gen} evaluation completed.")
+            best_genome = self.population.genomes[np.argmax([g.fitness_score for g in self.population.genomes])]
+            print(f'Best Genome -> Fitness Score: {best_genome.fitness_score}, num Nodes: {best_genome.nodes.shape[1]}, num Connections: {best_genome.connections.shape[1]}')
         print("Training finished.")
         return 0
 
@@ -82,10 +92,9 @@ class Neat:
         # test the best genome multiple times to get reliable performance estimate
         n_workers = max(1, os.cpu_count()-1)
         scores = np.zeros((p.nBesteval,))
-        seeds = np.random.randint(0, 10000, size=(p.nBesteval
-,))
+
         with ProcessPoolExecutor(max_workers=n_workers) as executor:
-            futures = [executor.submit(evaluate_genome_mp, best_genome, int(seeds[i])) for i in range(p.nBesteval)]
+            futures = [executor.submit(evaluate_genome_mp, best_genome) for i in range(p.nBesteval)]
             scores = [f.result() for f in futures]
         avg_score = np.mean(scores)
         var_score = np.var(scores)
@@ -96,6 +105,6 @@ class Neat:
     def run(self, genome):
         """Run a single genome in the environment for demonstration."""
         print("Running genome...")
-        reward = get_reward(genome.wMatrix, view=True)
+        reward = get_reward(genome.get_wMatrix(), view=True)
         print(f"Run completed with reward: {reward}")
         pass

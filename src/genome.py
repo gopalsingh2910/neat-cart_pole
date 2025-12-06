@@ -3,13 +3,12 @@ import src.config as p
 from util.toposort import toposort
 
 class Genome:
-    def __init__(self, nodes, connections, seed=None):
+    def __init__(self, nodes, connections):
         # Ensure numpy arrays to support slice indexing like [:, i]
         self.nodes = np.copy(nodes)
         self.connections = np.copy(connections)
 
         self.layers = {}        # node id to layer mapping after expression
-        self.wMatrix = None    # weight matrix after expression
         self.fitness_score = 0.0
         self.species = -1
         pass
@@ -17,15 +16,13 @@ class Genome:
     def express(self):
         """Topologically sort nodes and determine layers of nodes based on connections."""
 
-        prev_nodes = self.nodes
         prev_connections = self.connections
         
-        sorted_node_idx, sorted_node_ids = toposort(self.nodes, self.connections)
+        _, sorted_node_ids = toposort(self.nodes, self.connections)
         if not sorted_node_ids:
             raise ValueError("Cycle detected in genome; cannot express network.")
 
         # Determine layers
-        id2idx = {node_id: i for i, node_id in enumerate(sorted_node_ids)}
         id2layer = {node_id:0 for node_id in sorted_node_ids}
         for iConn in range(prev_connections.shape[1]):
             if prev_connections[4, iConn] == 0:
@@ -33,24 +30,25 @@ class Genome:
             in_node = prev_connections[1, iConn]
             out_node = prev_connections[2, iConn]
             id2layer[out_node] = max(id2layer[out_node], id2layer[in_node] + 1)
-        
+        pass
+
+    def get_wMatrix(self):
+        nodes = self.nodes
+        connections = self.connections
+        id2idx = {node_id: i for i, node_id in enumerate(nodes[0, :])}
+
         # wMatrix construction
-        nNodes = len(sorted_node_ids)
+        nNodes = len(nodes[0, :])
         wMatrix = np.zeros((nNodes, nNodes))
-        for iConn in range(prev_connections.shape[1]):
+        for iConn in range(connections.shape[1]):
             if self.connections[4, iConn] == 0:
                 continue  # Skip disabled connections
             in_node = self.connections[1, iConn]
             out_node = self.connections[2, iConn]
-            weight = self.connections[3, iConn]
             i = id2idx[in_node]
             j = id2idx[out_node]
-            wMatrix[i, j] = weight
-        
-        self.nodes = np.array([sorted_node_ids[:], prev_nodes[1, sorted_node_idx]])
-        self.layers = id2layer
-        self.wMatrix = np.array(wMatrix)
-        pass
+            wMatrix[i, j] = 1
+        return np.array(wMatrix)
 
     def get_distance(self, other):
         """Calculate compatibility distance between this genome and another."""
@@ -91,7 +89,7 @@ class Genome:
         for k in matching_keys:
             i = idx_self[k]
             j = idx_other[k]
-            weight_diff += abs(float(self.connections[3, i]) - float(other.connections[3, j]))
+            weight_diff += abs(float(self.connections[3, i])-float(other.connections[3, j]))
             matching += 1
 
         # Non-matching innovations
@@ -111,7 +109,7 @@ class Genome:
                 disjoint += 1
 
         weight_diff = weight_diff / matching if matching > 0 else 0.0
-        distance = (p.spec_geneCoef * (disjoint + excess) / N) + (p.spec_weightCoef * weight_diff)
+        distance = (p.spec_geneCoef*(disjoint + excess)/N) + (p.spec_weightCoef*weight_diff)
         return distance
     
     def mutate(self, innov_tracker):
@@ -126,9 +124,7 @@ class Genome:
             elif np.random.rand() < p.prob_newW:
                 connections[3, iConn] = np.random.uniform(-1.0, 1.0)
             # preserve enabled flag
-            if np.random.rand() < p.prob_enable and self.connections[4, iConn] == 0:
-                connections[4, iConn] = 1
-            elif np.random.rand() < p.prob_disable and self.connections[4, iConn] == 1:
+            if np.random.rand() < p.prob_disable:
                 connections[4, iConn] = 0
         
         # mutate add connection
@@ -140,21 +136,24 @@ class Genome:
                 # destinations: hidden or output (type != 0 input)
                 dst_candidates = np.where(self.nodes[1, :] != 0)[0]
                 dst_nodes = self.nodes[0, dst_candidates]
-                dst_nodes = [dst for dst in dst_nodes if dst != src and self.layers[src] < self.layers[dst] and innov_tracker.get((src, dst)) == -1]
+                # Cast node IDs to int when indexing dicts to avoid dtype mismatches
+                dst_nodes = [dst for dst in dst_nodes
+                             if dst != src
+                             and self.layers.get(int(src), 0) < self.layers.get(int(dst), 0)
+                             and innov_tracker.get((int(src), int(dst))) == -1]
                 
                 if len(dst_nodes) == 0:
                     continue  # no valid destinations for this source
                 
                 # assemble new connection column (5 x 1)
-                dst = np.random.choice(dst_nodes)
+                dst = int(np.random.choice(dst_nodes))
                 innov_id = innov_tracker.next()
                 innov_tracker.update()
-                innov_tracker.track((src, dst), innov_id)
+                innov_tracker.track((int(src), int(dst)), innov_id)
                 weight = float(np.random.uniform(-1.0, 1.0))
                 enabled = 1 if np.random.rand() < p.prob_initEnable else 0
-                new_conn = np.array([[innov_id], [src], [dst], [weight], [enabled]], dtype=connections.dtype)
+                new_conn = np.array([[innov_id], [int(src)], [int(dst)], [weight], [enabled]], dtype=connections.dtype)
                 connections = np.hstack((connections, new_conn))
-                added = True
                 break
         
         # mutate add node
@@ -170,7 +169,7 @@ class Genome:
                 connections[4, conn_idx] = 0
                 
                 # add new node
-                new_node_id = innov_tracker.next_node_id() + 1
+                new_node_id = innov_tracker.next_node_id()
                 new_node_type = 2  # hidden
                 new_node = np.array([[new_node_id], [new_node_type]])
                 nodes = np.hstack((nodes, new_node))
@@ -253,6 +252,27 @@ class Genome:
         child = Genome(nodes, connections)
         child.express()
         return child
+    
+    def display(self):
+        """Display the genome's structure."""
+        print(f'Total nodes: {self.nodes.shape[1]}')
+        print(f'Total connections: {self.connections.shape[1]}')
+        print("Genome Structure:")
+        print("Nodes:")
+        nodes = self.nodes.copy()
+
+        nodes_ids = nodes[0, :]
+        nodes_types = nodes[1, :]
+        print(f'{[[int(nodes_ids[i]), int(nodes_types[i])] for i in range(len(nodes_ids))]}')
+        
+        # compute graph from connections
+        sources = self.connections[1, :]
+        dests = self.connections[2, :]
+        for i in range(len(nodes_ids)):
+            node_id = int(nodes_ids[i])
+            outgoing = [int(dests[i]) for i, src in enumerate(sources) if src == node_id]
+            if outgoing != []:
+                print(f'{node_id}: {outgoing}')
 
     def copy(self):
         """Create a deep copy of this genome."""
@@ -262,5 +282,4 @@ class Genome:
         new_genome.fitness_score = self.fitness_score
         new_genome.species = self.species
         new_genome.layers = dict(self.layers)
-        new_genome.wMatrix = np.copy(self.wMatrix)
         return new_genome

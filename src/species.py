@@ -27,7 +27,7 @@ class Species:
     def update_rep(self):
         """Pick a new representative for the next generation."""
         # Usually the new champion, or the one closest to the center.
-        if not self.members:
+        if len(self.members) == 0:
             return
         
         # Sort members by fitness (descending)
@@ -56,7 +56,7 @@ class Species:
         
         nElite = max(1, int(len(self.members) * p.select_eliteRatio))
         offsprings = [self.members[i].copy() for i in range(nElite)]  # Elitism
-        for _ in range(self.nOffspring):
+        for _ in range(self.nOffspring-nElite):
             child = None
             if np.random.random() < p.prob_crossover and len(self.members) >= 2:
                 # Crossover

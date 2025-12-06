@@ -15,7 +15,7 @@ def get_reward(wMatrix, seed=None, view=False):
     total_reward = 0.0
     done = False
     while not done:
-        action = feed_forward(wMatrix, obs)  # must return 0/1 (discrete)
+        action = feed_forward(wMatrix, obs)
         obs, reward, terminated, truncated, _ = env.step(action)
         done = terminated or truncated
         total_reward += reward
@@ -30,7 +30,7 @@ def feed_forward(wMatrix, state):
     for i in range(p.nInp + 1, nNode):
         inputs[i] = np.tanh(np.dot(wMatrix[:, i], inputs))
     output_values = inputs[-p.nOut:]
-    action = int(output_values[0] > 0)
+    action = np.argmin(output_values)
     return action
 
 
